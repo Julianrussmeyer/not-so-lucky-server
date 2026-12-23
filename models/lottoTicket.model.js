@@ -35,7 +35,11 @@ const LottoTicketSchema = new Schema({
     required: true,
     validate: {
       validator: function (v) {
-        return v.length >= 1 && v.length <= 12;
+        return (
+          v.length >= 1 &&
+          v.length <= 12 &&
+          v.every((selection) => selection != null)
+        );
       },
       message: "A ticket must contain between 1 and 12 selections.",
     },
