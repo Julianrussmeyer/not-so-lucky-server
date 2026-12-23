@@ -8,6 +8,16 @@ const router = express.Router();
 
 const MAX_TICKETS_PER_USER = 6;
 
+function saveSimulationStats(userId, simulation) {
+  return User.findByIdAndUpdate(userId, {
+    $inc: {
+      "stats.totalDraws": simulation.numberOfDraws,
+      "stats.totalSpentCents": simulation.ticketCost,
+      "stats.totalWonCents": simulation.ticketWin,
+    },
+  });
+}
+
 // GET /lotto-tickets — get the user’s tickets
 router.get("/", isAuth, async (req, res, next) => {
   try {
@@ -59,6 +69,37 @@ router.post("/", isAuth, async (req, res, next) => {
       lottoTicket: createdLottoTicket,
     });
   } catch (error) {
+    next(error);
+  }
+});
+
+// POST /games/lotto-6of49/tickets/simulate — simulate without saving
+router.post("/simulate", async (req, res, next) => {
+  try {
+    const { selections, superNumber, drawsPerWeek, durationWeeks } = req.body ?? {};
+    const ticket = new LottoTicket({
+      selections,
+      superNumber,
+      drawsPerWeek,
+      durationWeeks,
+    });
+
+    await ticket.validate([
+      "selections",
+      "superNumber",
+      "drawsPerWeek",
+      "durationWeeks",
+    ]);
+
+    const simulation = simulateTicket(ticket);
+    return res.status(200).json({
+      message: "Ticket simulated successfully.",
+      simulation,
+    });
+  } catch (error) {
+    if (error.name === "ValidationError") {
+      return res.status(400).json({ message: error.message });
+    }
     next(error);
   }
 });
@@ -162,13 +203,7 @@ router.post("/:ticketId/simulate", isAuth, async (req, res, next) => {
     }
     const simulation = simulateTicket(ticket);
 
-    const updatedUserStats = await User.findByIdAndUpdate(req.user._id, {
-      $inc: {
-        "stats.totalDraws": simulation.numberOfDraws,
-        "stats.totalSpentCents": simulation.ticketCost,
-        "stats.totalWonCents": simulation.ticketWin,
-      },
-    });
+    await saveSimulationStats(req.user._id, simulation);
 
     return res.status(200).json({
       message: "Ticket simulated successfully.",
